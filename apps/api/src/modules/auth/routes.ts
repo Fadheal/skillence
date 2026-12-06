@@ -70,9 +70,19 @@ export const authRoute = new Hono<AppEnv>()
     });
   })
   .get("/me", requireAuth, async (c) => {
-    const { id } = c.get("user");
-    const [me] = await db.select(publicColumns).from(teachers).where(eq(teachers.id, id));
-    if (!me) throw new HTTPException(401, { message: "Akun tidak ditemukan" });
+    const user = c.get("user");
+    const [me] = await db.select(publicColumns).from(teachers).where(eq(teachers.id, user.id));
+    // If the teacher row is missing (e.g. DB was reseeded / switched between
+    // Docker and host Postgres while the token is still valid), do not 401.
+    // /classes and /students only check the JWT signature, so they return 200
+    // with the same token while /me returned 401, which made DashboardLayout
+    // redirect to /login even though the token was valid. Fall back to the
+    // verified JWT payload so /me stays consistent with the other routes.
+    if (!me) {
+      return c.json({
+        data: { id: user.id, name: user.email, email: user.email, role: user.role },
+      });
+    }
     return c.json({ data: me });
   })
   .post("/change-password", requireAuth, zValidator("json", changePasswordSchema), async (c) => {

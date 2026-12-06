@@ -74,6 +74,32 @@ export const createStudentSchema = z.object({
   classId: z.number().int().positive().nullish(),
 });
 export const updateStudentSchema = createStudentSchema.partial();
+// ---------- Import kelas + siswa + tugas (dari dialog Tambah Kelas) ----------
+// Satu request import menyimpan: kelas, siswa (upsert per NIS), penugasan
+// mengajar guru, satu assignment per judul tugas, dan satu
+// assignment_scores per siswa per tugas, plus satu import_batches.
+export const importTaskSchema = z.object({
+  task: z.string().trim().min(1).max(200),
+  score: z.number().min(0).max(100).nullish(),
+  status: z.enum(["scored", "submitted", "missing", "unclear"]),
+});
+export const importStudentSchema = z.object({
+  nis: z.string().trim().max(40).nullish(),
+  name: z.string().trim().min(1).max(150),
+  gender: genderSchema.nullish(),
+  tasks: z.array(importTaskSchema).default([]),
+});
+export const importClassSchema = z.object({
+  className: z.string().trim().min(1).max(50),
+  major: z.string().trim().max(100).nullish(),
+  gradeLevel: z.number().int().min(10).max(12).optional(),
+  subjectName: z.string().trim().min(1).max(150),
+  periodName: z.string().trim().min(1).max(50),
+  academicYear: z.string().trim().min(1).max(20),
+  fileName: z.string().trim().min(1).max(255).optional(),
+  students: z.array(importStudentSchema).min(1).max(1000),
+  skipped: z.array(z.object({ row: z.number().int(), reason: z.string() })).default([]),
+});
 export const studentListQuerySchema = z.object({
   search: z.string().trim().optional(),
   classId: z.coerce.number().int().positive().optional(),
