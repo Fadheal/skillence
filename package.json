@@ -1,0 +1,23 @@
+{
+  "name": "skillence",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "typecheck": "turbo typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "db:generate": "bun --filter @skillence/db generate",
+    "db:migrate": "bun --filter @skillence/db migrate",
+    "db:push": "bun --filter @skillence/db push",
+    "db:seed": "bun --filter @skillence/db seed",
+    "db:studio": "bun --filter @skillence/db studio"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.0"
+  }
+}

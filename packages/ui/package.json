@@ -1,0 +1,11 @@
+{
+  "name": "@repo/ui",
+  "private": true,
+  "exports": {
+    "./*": "./src/*.tsx"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

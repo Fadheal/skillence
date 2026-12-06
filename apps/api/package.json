@@ -1,0 +1,19 @@
+{
+  "name": "@skillence/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --env-file=../../.env --hot src/index.ts",
+    "start": "bun --env-file=../../.env src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "^0.7.0",
+    "@skillence/db": "workspace:*",
+    "@skillence/validators": "workspace:*",
+    "hono": "^4.7.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": { "@types/bun": "^1.2.0", "typescript": "^5.8.0" }
+}

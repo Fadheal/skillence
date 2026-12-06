@@ -1,0 +1,6 @@
+import app from "./app";
+import { env } from "./env";
+
+console.log(`SKILLENCE API berjalan di http://localhost:${env.PORT}`);
+
+export default { port: env.PORT, fetch: app.fetch };
