@@ -81,7 +81,37 @@ Role guru/admin, `teaching_assignments`, `student_class_history`, `audit_logs`, 
 `recommendations`, `params`/`metrics`/`class_id` pada `ml_runs`, enum `grade_type`, dan UNIQUE
 pada `skills`.
 
+## Machine Learning (K-Means)
+
+`skillence.py` menjalankan K-Means per periode, opsional per kelas, dari 7 fitur:
+`assignment_avg`, `grade_avg`, `skill_avg`, `competency_avg`, `attendance_rate`,
+`attitude_avg`, `participation_avg`. Fitur yang datanya belum ada diabaikan —
+misalnya saat ini hanya `assignment_avg` yang terisi dari import tugas.
+
+Setup Python:
+
+```powershell
+python -m venv .venv-ml
+.venv-ml\Scripts\activate
+pip install -r requirements-ml.txt
+```
+
+API memanggil `skillence.py --json` lewat `ML_PYTHON` (opsional, default:
+`.venv-ml/bin/python` lalu `.venv/bin/python` lalu `PYTHON`/`python`) dengan timeout
+`ML_TIMEOUT_MS` (default 120000).
+
+| Endpoint | Akses |
+|---|---|
+| `POST /ml/runs` | admin + guru, body `{periodId, classId?, nClusters?}` — `nClusters` kosong = pilih k terbaik via Silhouette (2–5) |
+| `GET /ml/runs` | list riwayat, filter `periodId`, `classId`, `status` |
+| `GET /ml/runs/:id` | detail run + ringkasan cluster + siswa per cluster |
+| `GET /ml/latest?periodId=&classId=` | run terbaru yang completed |
+| `GET /ml/summary?periodId=&classId=` | ringkasan untuk widget Dashboard |
+
+Frontend: `/dashboard/analytics` (filter periode/kelas, jalankan clustering,
+ringkasan cluster, tabel siswa per cluster, riwayat) dan widget ML di `/dashboard`.
+
 ## Yang belum ada
 
-Modul tugas dan input nilai, import Excel/CSV, monitoring kehadiran dan sikap, Student
-Development Profile, service ML (K-Means), Early Warning, rekomendasi, reports, dan frontend.
+Early Warning (aturan dari hasil cluster), rekomendasi, reports, dan Student
+Development Profile.

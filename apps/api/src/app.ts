@@ -10,6 +10,7 @@ import { gradesRoute } from "./modules/grades/routes";
 import { periodsRoute } from "./modules/periods/routes";
 import { studentsRoute } from "./modules/students/routes";
 import { subjectsRoute } from "./modules/subjects/routes";
+import { mlRoute } from "./modules/ml/routes";
 import { teachersRoute } from "./modules/teachers/routes";
 
 const app = new Hono()
@@ -22,7 +23,8 @@ const app = new Hono()
   .route("/subjects", subjectsRoute)
   .route("/periods", periodsRoute)
   .route("/students", studentsRoute)
-  .route("/grades", gradesRoute);
+  .route("/grades", gradesRoute)
+  .route("/ml", mlRoute);
 
 app.onError((err, c) => {
   if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);

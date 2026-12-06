@@ -17,7 +17,10 @@ export const registerSchema = z
   .object({
     name: z.string().trim().min(1, "Nama wajib diisi").max(150),
     email: z.string().trim().toLowerCase().email().max(255),
-    password: z.string().min(8, "Password minimal 8 karakter").max(72, "Password maksimal 72 karakter"),
+    password: z
+      .string()
+      .min(8, "Password minimal 8 karakter")
+      .max(72, "Password maksimal 72 karakter"),
     confirmPassword: z.string(),
   })
   .refine((v) => v.password === v.confirmPassword, {
@@ -162,4 +165,25 @@ export const createTaskSchema = z.object({
   subjectId: z.number().int().positive(),
   periodId: z.number().int().positive(),
   title: z.string().trim().min(1).max(200),
+});
+
+// ---------- Machine Learning (K-Means via skillence.py) ----------
+// API memanggil skillence.py --json lalu menyimpan hasilnya ke ml_runs + ml_results.
+// Jumlah kelompok OTOMATIS: nClusters kosong = sistem mencoba k=2-5 dan memilih
+// yang pengelompokannya paling jelas terpisah. Nilai manual (kalau ada) dibatasi 2-5.
+export const createMlRunSchema = z.object({
+  periodId: z.number().int().positive(),
+  classId: z.number().int().positive().nullish(),
+  nClusters: z.number().int().min(2).max(5).nullish(),
+});
+export const mlRunListQuerySchema = z.object({
+  periodId: z.coerce.number().int().positive().optional(),
+  classId: z.coerce.number().int().positive().optional(),
+  status: z.enum(["queued", "processing", "completed", "failed"]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export const mlLatestQuerySchema = z.object({
+  periodId: z.coerce.number().int().positive(),
+  classId: z.coerce.number().int().positive().optional(),
 });

@@ -10,6 +10,7 @@ Contoh pakai:
     python skillence.py --period-id 1 --class-id 2 --clusters 3 --save
     python skillence.py --period-id 1 --output hasil.csv
     python skillence.py --self-test          # tanpa database
+    python skillence.py --period-id 1 --json  # JSON ke stdout, dipakai API (tanpa CSV)
 
 DATABASE_URL dibaca dari environment atau file .env di root / cwd.
 """
@@ -67,7 +68,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="SKILLENCE K-Means clustering siswa.")
     parser.add_argument("--period-id", type=int, default=None, help="ID periode (wajib, kecuali --self-test).")
     parser.add_argument("--class-id", type=int, default=None, help="Batasi ke satu kelas.")
-    parser.add_argument("--clusters", type=int, default=None, dest="n_clusters", help="Jumlah cluster k. Kosong = cari k terbaik (silhouette).")
+    parser.add_argument("--clusters", type=int, default=None, dest="n_clusters", help="Jumlah kelompok k. Kosong = otomatis, sistem mencoba k=2-5 dan memilih yang paling jelas terpisah.")
     parser.add_argument("--teacher-id", type=int, default=None, help="ID guru pemilik run (untuk ml_runs).")
     parser.add_argument("--save", action="store_true", help="Simpan hasil ke ml_runs + ml_results.")
     parser.add_argument("--output", default="hasil_kmeans.csv", help="Path CSV hasil (default: hasil_kmeans.csv). Kosongkan dengan --no-csv.")
@@ -75,6 +76,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--database-url", default=None, help="Override DATABASE_URL.")
     parser.add_argument("--self-test", action="store_true", help="Jalankan clustering pada data sintetis, tanpa database.")
     parser.add_argument("--diagnose", action="store_true", help="Tampilkan diagnosa isi database lalu keluar.")
+    parser.add_argument("--json", action="store_true", dest="as_json", help="Cetak hasil sebagai JSON ke stdout (dipakai API). Log ke stderr, tanpa CSV.")
     return parser.parse_args(argv)
 
 
@@ -85,7 +87,7 @@ def connect_database(database_url: str, max_attempts: int = 3):
             return psycopg2.connect(database_url, connect_timeout=15)
         except psycopg2.OperationalError as error:
             last_error = error
-            print(f"Koneksi gagal (percobaan {attempt}/{max_attempts}), mencoba lagi...")
+            print(f"Koneksi gagal (percobaan {attempt}/{max_attempts}), mencoba lagi...", file=sys.stderr)
             time.sleep(3)
     raise last_error
 
@@ -353,15 +355,25 @@ def cluster_dataframe(df):
 
 def run_kmeans_from_frame(df, n_clusters=None):
     df, X, X_scaled = cluster_dataframe(df)
+    # K OTOMATIS (default): coba k = 2-5, pilih yang pengelompokannya paling jelas
+    # terpisah (skor silhouette tertinggi). Label per kelompok ditentukan dari
+    # urutan rata-rata (terendah -> tertinggi) di reorder_clusters, jadi label
+    # tetap mudah dibaca apapun k yang terpilih: mis. k=2, 3, 4, atau 5.
     silhouette_per_k: dict[int, float] = {}
     if n_clusters is None:
         n_clusters, silhouette_per_k = find_best_k_with_scores(X_scaled)
-        print(f"Jumlah cluster terbaik (k) : {n_clusters}")
-        print(f"Silhouette score           : {silhouette_per_k[n_clusters]:.3f}")
+        # Ke stderr agar stdout tetap bersih untuk --json.
+        print(f"Jumlah kelompok otomatis (k) : {n_clusters}", file=sys.stderr)
+        print(f"Kecocokan pengelompokan       : {silhouette_per_k[n_clusters]:.3f}", file=sys.stderr)
     elif n_clusters >= len(df):
         raise ValueError("Jumlah cluster harus lebih kecil dari jumlah siswa.")
     kmeans = train_kmeans(X_scaled, n_clusters)
     y_pred = reorder_clusters(predict_cluster(kmeans, X_scaled), X)
+    if not silhouette_per_k:
+        try:
+            silhouette_per_k = {int(n_clusters): float(silhouette_score(X_scaled, y_pred))}
+        except Exception:
+            silhouette_per_k = {}
     return y_pred, build_result(df, X, y_pred), silhouette_per_k
 
 
@@ -371,22 +383,51 @@ def run_kmeans(conn, period_id, class_id=None, n_clusters=None):
     return y_pred, hasil
 
 
+def build_cluster_summaries(hasil, feature_columns):
+    """Ringkasan per cluster: jumlah siswa + rata-rata tiap fitur. Untuk API & frontend."""
+    summaries = []
+    if hasil.empty:
+        return summaries
+    for cluster in sorted(hasil["cluster"].unique().tolist()):
+        subset = hasil[hasil["cluster"] == cluster]
+        feature_means = {}
+        for col in feature_columns:
+            if col in subset.columns:
+                vals = pd.to_numeric(subset[col], errors="coerce").dropna()
+                feature_means[col] = round(float(vals.mean()), 2) if len(vals) else None
+        avg = float(subset["rata_rata"].mean()) if "rata_rata" in subset.columns else None
+        summaries.append({
+            "cluster": int(cluster),
+            "count": int(len(subset)),
+            "avg": round(avg, 2) if avg is not None else None,
+            "featureMeans": feature_means,
+        })
+    return summaries
+
+
 def cluster_period(conn, period_id, class_id=None, n_clusters=None):
     """Jalankan K-Means, kembalikan dict (tanpa menulis ke DB). Untuk API."""
     df = build_dataset(conn, period_id, class_id)
     y_pred, hasil, silhouette_per_k = run_kmeans_from_frame(df, n_clusters)
     features = [c for c in hasil.columns if c not in ("student_id", "nis", "name", "cluster")]
     results = [
-        {"studentId": int(row["student_id"]), "cluster": int(row["cluster"]),
+        {"studentId": int(row["student_id"]), "nis": str(row["nis"]), "name": str(row["name"]), "cluster": int(row["cluster"]),
          "analysisResult": {c: float(row[c]) for c in features}}
         for _, row in hasil.iterrows()
     ]
+    feature_columns = [c for c in features if c != "rata_rata"]
+    resolved_k = int(n_clusters if n_clusters is not None else max(silhouette_per_k, key=silhouette_per_k.get)) if silhouette_per_k else int(n_clusters or hasil["cluster"].nunique())
     return {
         "algorithm": "K-Means",
-        "nClusters": int(n_clusters if n_clusters is not None else max(silhouette_per_k, key=silhouette_per_k.get)),
-        "features": [c for c in features if c != "rata_rata"],
+        "modelVersion": MODEL_VERSION,
+        "periodId": int(period_id) if period_id is not None else None,
+        "classId": int(class_id) if class_id is not None else None,
+        "nClusters": resolved_k,
+        "features": feature_columns,
         "silhouetteByK": {str(k): v for k, v in silhouette_per_k.items()},
+        "silhouetteScore": float(silhouette_per_k[resolved_k]) if resolved_k in silhouette_per_k else None,
         "studentCount": len(results),
+        "clusters": build_cluster_summaries(hasil, feature_columns),
         "results": results,
     }
 
@@ -405,7 +446,7 @@ def self_test():
         }))
     df = pd.concat(frames, ignore_index=True)
     y_pred, hasil, scores = run_kmeans_from_frame(df)
-    print(f"self-test: k terbaik = {max(scores, key=scores.get)}, silhouette = {scores}")
+    print(f"self-test: k otomatis = {max(scores, key=scores.get)}, silhouette = {scores}")
     print(hasil.head(6).to_string(index=False))
     # Kelompok terendah harus mayoritas cluster 0, tertinggi mayoritas cluster 2.
     assert max(scores, key=scores.get) == 3, f"self-test gagal: k={scores}"
@@ -433,6 +474,32 @@ def main(argv: list[str] | None = None) -> int:
         if args.diagnose:
             diagnose_database(conn, args.period_id)
             return 0
+        # Mode JSON dipakai API: stdout hanya JSON, log ke stderr, tanpa CSV.
+        if getattr(args, "as_json", False):
+            try:
+                payload = cluster_period(conn, args.period_id, args.class_id, args.n_clusters)
+            except ValueError as error:
+                print(json.dumps({"error": str(error)}, ensure_ascii=False), file=sys.stdout)
+                print(f"Peringatan: {error}", file=sys.stderr)
+                return 1
+            run_id = None
+            if args.save:
+                # Simpan lewat jalur yang sama dengan CLI agar ml_runs terisi.
+                _, hasil_tmp, scores_tmp = None, None, {}
+                # Bangun ulang hasil dari payload untuk save_to_database.
+                rows = []
+                for r in payload["results"]:
+                    row = {"student_id": r["studentId"], "nis": r["nis"], "name": r["name"], "cluster": r["cluster"]}
+                    row.update(r["analysisResult"])
+                    rows.append(row)
+                hasil_tmp = pd.DataFrame(rows)
+                if args.n_clusters is None:
+                    scores_tmp = payload.get("silhouetteByK", {})
+                params = {"features": payload["features"], "n_clusters": payload["nClusters"], "random_state": RANDOM_STATE}
+                run_id = save_to_database(conn, hasil_tmp, args.period_id, args.class_id, args.teacher_id, params=params, metrics={"silhouette_by_k": scores_tmp})
+                payload["runId"] = run_id
+            print(json.dumps(payload, ensure_ascii=False))
+            return 0
         try:
             y_pred, hasil = run_kmeans(conn, args.period_id, args.class_id, args.n_clusters)
         except ValueError as error:
@@ -446,7 +513,7 @@ def main(argv: list[str] | None = None) -> int:
             path = save_result_csv(hasil, args.output)
             print(f"\nTersimpan di CSV: {path}")
         if args.save:
-            # Silhouette dihitung ulang hanya jika k tidak ditentukan user.
+            # Skor untuk tiap k dihitung ulang hanya jika k tidak ditentukan user (mode otomatis).
             _, _, scores = None, None, {}
             if args.n_clusters is None:
                 df = build_dataset(conn, args.period_id, args.class_id)
