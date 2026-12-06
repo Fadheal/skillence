@@ -70,9 +70,15 @@ function periodDates(periodName: string, academicYear: string) {
 }
 
 const toSubmissionStatus = (status: string) =>
+  // scored/submitted -> dikumpulkan, missing -> belum_dikumpulkan.
+  // unclear ("?"/"ragu" di XLSX) dipetakan ke tidak_dikumpulkan agar tidak
+  // hilang jadi "-" — nilai ini tidak pernah ditulis import untuk status
+  // lain, jadi Nilai Tugas bisa membedakannya sebagai "?".
   status === "scored" || status === "submitted"
     ? ("dikumpulkan" as const)
-    : ("belum_dikumpulkan" as const);
+    : status === "unclear"
+      ? ("tidak_dikumpulkan" as const)
+      : ("belum_dikumpulkan" as const); 
 
 export async function importClass(user: AuthUser, input: ImportInput) {
   const gradeLevel = input.gradeLevel ?? parseGradeLevel(input.className);

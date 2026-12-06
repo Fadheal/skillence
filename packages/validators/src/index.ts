@@ -106,3 +106,60 @@ export const studentListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
+
+// ---------- Grades ----------
+export const gradeTypeSchema = z.enum(["UH", "UTS", "UAS", "Praktik", "Proyek"]);
+export type GradeType = z.infer<typeof gradeTypeSchema>;
+export const gradeListQuerySchema = z.object({
+  search: z.string().trim().optional(),
+  classId: z.coerce.number().int().positive().optional(),
+  subjectId: z.coerce.number().int().positive().optional(),
+  periodId: z.coerce.number().int().positive().optional(),
+  studentId: z.coerce.number().int().positive().optional(),
+  gradeType: gradeTypeSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+// ---------- Nilai Tugas (pivot dari assignment_scores) ----------
+// Satu kolom per tugas di XLSX, judul kolom = nama tugas. Tidak ada agregasi:
+// tiap tugas tetap punya skornya sendiri per siswa.
+export const taskScoresQuerySchema = z.object({
+  search: z.string().trim().optional(),
+  classId: z.coerce.number().int().positive(),
+  subjectId: z.coerce.number().int().positive(),
+  periodId: z.coerce.number().int().positive(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(100),
+});
+export const createGradeSchema = z.object({
+  studentId: z.number().int().positive(),
+  subjectId: z.number().int().positive(),
+  periodId: z.number().int().positive(),
+  gradeType: gradeTypeSchema,
+  score: z.number().min(0).max(100),
+});
+export const upsertGradesSchema = z.object({
+  grades: z.array(createGradeSchema).min(1).max(1000),
+});
+export const updateGradeSchema = createGradeSchema.partial();
+// ---------- Input Nilai Tugas (grid per-tugas) ----------
+// Satu sel = satu tugas satu siswa. score null + status menjelaskan sel kosong:
+// submitted -> "v", unclear -> "?", missing -> "-".
+export const taskScoreInputSchema = z.object({
+  studentId: z.number().int().positive(),
+  assignmentId: z.number().int().positive(),
+  score: z.number().min(0).max(100).nullish(),
+  status: z.enum(["scored", "submitted", "missing", "unclear"]),
+});
+export const upsertTaskScoresSchema = z.object({
+  classId: z.number().int().positive(),
+  subjectId: z.number().int().positive(),
+  periodId: z.number().int().positive(),
+  scores: z.array(taskScoreInputSchema).min(1).max(10000),
+});
+export const createTaskSchema = z.object({
+  classId: z.number().int().positive(),
+  subjectId: z.number().int().positive(),
+  periodId: z.number().int().positive(),
+  title: z.string().trim().min(1).max(200),
+});

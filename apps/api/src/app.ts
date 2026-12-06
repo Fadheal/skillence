@@ -6,6 +6,7 @@ import { env } from "./env";
 import { pgErrorCode } from "./lib/http";
 import { authRoute } from "./modules/auth/routes";
 import { classesRoute } from "./modules/classes/routes";
+import { gradesRoute } from "./modules/grades/routes";
 import { periodsRoute } from "./modules/periods/routes";
 import { studentsRoute } from "./modules/students/routes";
 import { subjectsRoute } from "./modules/subjects/routes";
@@ -20,7 +21,8 @@ const app = new Hono()
   .route("/classes", classesRoute)
   .route("/subjects", subjectsRoute)
   .route("/periods", periodsRoute)
-  .route("/students", studentsRoute);
+  .route("/students", studentsRoute)
+  .route("/grades", gradesRoute);
 
 app.onError((err, c) => {
   if (err instanceof HTTPException) return c.json({ error: err.message }, err.status);
