@@ -1,7 +1,13 @@
-# SKILLENCE Backend
+NAMA KELOMPOK:LEMBUR 12 JAM
+- @Fadheal
+- @derilsorenn
+- @Arfun
+- @DarrenKenzie
 
-Student Skill, Competency & Learning Analytics System.
-Stack: Bun, Hono, PostgreSQL, Drizzle ORM, Zod, Turborepo.
+# SKILLENCE
+
+> Student Skill, Competency & Learning Analytics System.
+> Stack: Bun, Hono, PostgreSQL, Drizzle ORM, Zod, Turborepo.
 
 ## Struktur
 
